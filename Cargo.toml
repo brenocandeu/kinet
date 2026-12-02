@@ -1,0 +1,12 @@
+[package]
+name = "kinetc"
+version = "0.1.0"
+edition = "2021"
+description = "Kinet v0.1 compiler targeting C99 with arenas, SoA structs, @no_alloc, and @max_mem"
+
+[dependencies]
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1

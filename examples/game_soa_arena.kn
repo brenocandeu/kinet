@@ -1,0 +1,50 @@
+extern "C" fn printf(fmt: *u8, ...) -> i32;
+
+soa struct Inimigo {
+    x: f32;
+    y: f32;
+    vida: i32;
+}
+
+@no_alloc
+fn atualizarInimigos(lista: []Inimigo, dt: f32) -> void {
+    for (var i: usize = 0; i < lista.len; i++) {
+        lista[i].x += 10.0 * dt;
+        lista[i].y += 2.5 * dt;
+        if (lista[i].vida > 0) {
+            lista[i].vida -= 1;
+        }
+    }
+}
+
+fn main() -> i32 {
+    arena fase1(2MB) {
+        var inimigos = fase1.alloc(Inimigo, 100_000);
+        for (var i: usize = 0; i < inimigos.len; i++) {
+            inimigos[i].x = (i as f32) * 0.5;
+            inimigos[i].y = 1.0;
+            inimigos[i].vida = 100;
+        }
+
+        atualizarInimigos(inimigos, 0.016);
+
+        var checksum: f64 = 0.0;
+        var total_vida: i64 = 0;
+        for (var i: usize = 0; i < inimigos.len; i++) {
+            checksum += inimigos[i].x as f64;
+            total_vida += inimigos[i].vida as i64;
+        }
+
+        printf(
+            "Inimigos=%d first=(%.3f, %.3f, %d) last_x=%.3f checksum=%.2f total_vida_k=%d\n",
+            inimigos.len as i32,
+            inimigos[0].x as f64,
+            inimigos[0].y as f64,
+            inimigos[0].vida,
+            inimigos[99_999].x as f64,
+            checksum,
+            (total_vida / 1000) as i32
+        );
+    }
+    return 0;
+}

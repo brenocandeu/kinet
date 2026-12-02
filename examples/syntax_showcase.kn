@@ -1,0 +1,153 @@
+extern "C" fn printf(fmt: *u8, ...) -> i32;
+
+const MAX_ENTITIES: usize = 64;
+const GRAVITY = 9.81;
+const STATUS_MASK: u32 = 0x00FF_00FF;
+const ENABLE_BIT: u32 = 0b0000_0001;
+
+struct Vec2 {
+    x: f32;
+    y: f32;
+}
+
+@packed
+struct PacketHeader {
+    version: u8;
+    flags: u8;
+    length: u16;
+    seq: u32;
+}
+
+struct Sprite {
+    pos: Vec2;
+    palette: [4]u8;
+    active: bool;
+}
+
+soa struct Particle {
+    x: f32;
+    y: f32;
+    vx: f32;
+    life: i32;
+}
+
+@no_alloc
+@max_mem(1KB)
+fn step_particles(list: []Particle, dt: f32) -> i32 {
+    var alive: i32 = 0;
+
+    for (var i: usize = 0; i < list.len; i++) {
+        if (list[i].life <= 0) {
+            continue;
+        }
+
+        list[i].x += list[i].vx * dt;
+        list[i].y -= (GRAVITY as f32) * dt;
+        list[i].life--;
+
+        if (list[i].life > 10) {
+            alive += 2;
+        } else if (list[i].life > 0) {
+            alive += 1;
+        } else {
+            alive += 0;
+        }
+    }
+
+    return alive;
+}
+
+@no_alloc
+fn write_mmio_reg(reg: *volatile u32, value: u32) -> void {
+    *reg = (value & STATUS_MASK) | ENABLE_BIT;
+}
+
+@no_alloc
+fn sum_slice(nums: []i32) -> i64 {
+    var total: i64 = 0;
+    var idx: usize = 0;
+
+    while (idx < nums.len) {
+        if (nums[idx] < 0) {
+            break;
+        }
+        total += nums[idx] as i64;
+        idx++;
+    }
+
+    return total;
+}
+
+@max_mem(64KB)
+fn main() -> i32 {
+    const tag: i8 = -1;
+    const port: i16 = 8080;
+    var counter = 0;
+    var big: i64 = 1_000_000;
+    var byte: u8 = 'K';
+    var half: u16 = 512;
+    var word: u32 = 0xCAFE;
+    var ticks: u64 = 100;
+    var ratio: f32 = 0.25;
+    var precise: f64 = 3.141592;
+    var ready = true;
+
+    var hdr = PacketHeader {
+        version: 1,
+        flags: byte,
+        length: half,
+        seq: word,
+    };
+
+    var reg_backing: u32 = 0;
+    var reg_ptr: *volatile u32 = &reg_backing;
+    write_mmio_reg(reg_ptr, hdr.seq);
+
+    arena frame(16KB) {
+        var particles = frame.alloc(Particle, MAX_ENTITIES);
+        for (var i: usize = 0; i < particles.len; i++) {
+            particles[i].x = i as f32;
+            particles[i].y = 10.0;
+            particles[i].vx = 2.5;
+            particles[i].life = (i as i32) % 15;
+        }
+
+        var scores = frame.alloc(i32, 4);
+        scores[0] = 10;
+        scores[1] = 20;
+        scores[2] = 12;
+        scores[3] = -1;
+
+        var hero: *Sprite = frame.alloc(Sprite);
+        if (hero != null) {
+            hero.pos = Vec2 { x: 1.0, y: 2.0 };
+            hero.palette[0] = 255;
+            hero.palette[1] = 128;
+            hero.palette[2] = 64;
+            hero.palette[3] = 0;
+            hero.active = ready;
+
+            var local_pal: [4]u8 = hero.palette;
+            counter = (local_pal.len as i32) + (local_pal[0] as i32);
+        }
+
+        var alive = step_particles(particles, 0.016);
+        var score_sum = sum_slice(scores);
+
+        printf(
+            "alive=%d score=%lld pal_len=%d reg=0x%x tag=%d port=%d big=%lld ticks=%llu ratio=%.2f pi=%.2f\n",
+            alive,
+            score_sum,
+            counter,
+            reg_backing,
+            tag as i32,
+            port as i32,
+            big,
+            ticks,
+            ratio as f64,
+            precise
+        );
+    }
+
+    return 0;
+}

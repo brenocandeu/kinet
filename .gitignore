@@ -1,0 +1,12 @@
+/target/
+*.exe
+*.out
+*.o
+*.obj
+*.pdb
+*.ilk
+examples/*.c
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

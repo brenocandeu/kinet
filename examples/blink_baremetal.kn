@@ -1,0 +1,72 @@
+// Build: kinetc build --freestanding --emit-c examples/blink_baremetal.kn
+
+@packed
+struct GpioRegs {
+    moder: u32;
+    otyper: u32;
+    ospeedr: u32;
+    pupdr: u32;
+    idr: u32;
+    odr: u32;
+}
+
+const GPIOA_BASE: usize = 0x4002_0000;
+const GPIOA_ODR_ADDR: usize = 0x4002_0014;
+const LED_PIN_MASK: u32 = 0x0000_0020;
+
+@no_alloc
+@max_mem(1KB)
+fn delay_cycles(cycles: u32) -> void {
+    var counter: u32 = 0;
+    var sink: *volatile u32 = (&counter) as *volatile u32;
+    while (*sink < cycles) {
+        *sink = *sink + 1;
+    }
+}
+
+@no_alloc
+@max_mem(1KB)
+fn gpio_init(regs: *volatile GpioRegs) -> void {
+    // Configure PA5 as push-pull output (bits 11:10 = 0b01)
+    var clear_mask: u32 = (3 as u32) << (10 as u32);
+    var set_mask: u32 = (1 as u32) << (10 as u32);
+    var mode: u32 = regs.moder;
+    mode = (mode & (~clear_mask)) | set_mask;
+    regs.moder = mode;
+    regs.otyper = regs.otyper & (~LED_PIN_MASK);
+}
+
+@no_alloc
+@max_mem(1KB)
+fn gpio_toggle_led(odr: *volatile u32) -> void {
+    *odr = *odr ^ LED_PIN_MASK;
+}
+
+@max_mem(1KB)
+fn init_boot_table() -> u32 {
+    var checksum: u32 = 0;
+    arena scratch(256B) {
+        var samples = scratch.alloc(u32, 32);
+        for (var i: usize = 0; i < samples.len; i++) {
+            var v: u32 = ((i as u32) << (1 as u32)) ^ (0xA5 as u32);
+            samples[i] = v;
+            checksum = checksum + samples[i];
+        }
+    }
+    return checksum;
+}
+
+fn main() -> i32 {
+    var gpioa: *volatile GpioRegs = GPIOA_BASE as *volatile GpioRegs;
+    var odr: *volatile u32 = GPIOA_ODR_ADDR as *volatile u32;
+
+    gpio_init(gpioa);
+    var boot_tag: u32 = init_boot_table();
+    if (boot_tag != 0) {
+        for (var step: u32 = 0; step < 4; step++) {
+            gpio_toggle_led(odr);
+            delay_cycles(1000);
+        }
+    }
+    return 0;
+}
